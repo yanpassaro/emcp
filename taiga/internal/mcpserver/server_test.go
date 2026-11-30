@@ -80,6 +80,11 @@ func TestCommentPosted(t *testing.T) {
 	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 
+		if r.URL.Path == "/api/v1/history/userstory/123" {
+			writeText(t, w, `[{"id":77,"comment":"Segue o ajuste combinado com o time.","created_at":"2026-01-01T10:00:00Z","user":{"name":"Ana"}}]`)
+			return
+		}
+
 		if r.Method != http.MethodPatch {
 			writeText(t, w, `{"id":123,"ref":5,"subject":"Testar","version":3}`)
 			return
@@ -119,6 +124,10 @@ func TestCommentPosted(t *testing.T) {
 	text := resultText(t, res)
 	if !strings.Contains(text, "Comentário publicado") {
 		t.Errorf("output não confirma o comentário:\n%s", text)
+	}
+
+	if !strings.Contains(text, "comment_id 77") {
+		t.Errorf("output sem o id do comentário publicado:\n%s", text)
 	}
 }
 

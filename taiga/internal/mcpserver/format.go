@@ -363,6 +363,7 @@ func formatActivityTable(items []activityItem) string {
 }
 
 type historyEntryView struct {
+	id     int
 	author string
 	date   string
 	action string
@@ -388,8 +389,8 @@ func formatHistoryTable(kind string, ref int, subject, status string, entries []
 	}
 
 	b.WriteString("\n")
-	b.WriteString("| Data | Autor | Atividade |\n")
-	b.WriteString("|------|-------|-----------|\n")
+	b.WriteString("| Data | Autor | Atividade | id |\n")
+	b.WriteString("|------|-------|-----------|----|\n")
 
 	for _, e := range entries {
 		date := formatActivityDate(e.date)
@@ -397,7 +398,7 @@ func formatHistoryTable(kind string, ref int, subject, status string, entries []
 		if action == "" {
 			action = "📝 Modificado"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s |\n", date, e.author, action)
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", date, e.author, action, intOrDash(e.id))
 	}
 
 	return strings.TrimSpace(b.String())

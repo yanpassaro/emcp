@@ -75,9 +75,12 @@ entrada no histórico com `delete_comment_date` preenchido, e o servidor ignora
 essas entradas — assim como as marcadas com `is_hidden`. Na lista de atividade, o
 item vira `🗑️ Fulano apagou um comentário`.
 
-Cada comentário listado traz o `id` (entrada do histórico), que é o `comment_id`
-usado por `taiga_change` com `action=edit_comment`, `delete_comment` ou
-`undelete_comment`:
+Cada comentário listado traz o `id` (entrada do histórico) — tanto no
+`taiga_get` (no cabeçalho do comentário) quanto na coluna `id` da lista de
+atividade. Ao publicar um comentário, a resposta devolve
+`_(comment_id N — use com action=edit_comment/delete_comment)_`, então dá para
+editar logo em seguida sem consulta extra. Esse é o `comment_id` usado por
+`taiga_change`:
 
 ```json
 {"entity":"card","item_id":8542,"action":"delete_comment","comment_id":77}

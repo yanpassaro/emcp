@@ -391,6 +391,7 @@ func historyViews(entries []any) []historyEntryView {
 		}
 
 		views = append(views, historyEntryView{
+			id:     displayInt(m["id"]),
 			author: author,
 			date:   displayValue(m["created_at"]),
 			action: historyAction(m),
@@ -1623,6 +1624,10 @@ func (s *Server) applyChange(ctx context.Context, kind, base string, input Chang
 		b.WriteString("\n### 💬 Comentário publicado\n\n")
 		b.WriteString(comment)
 		b.WriteString("\n")
+
+		if id := s.commentIDOf(ctx, historyPath(base), item.id, comment); id > 0 {
+			fmt.Fprintf(&b, "\n_(comment_id %d — use com action=edit_comment/delete_comment)_\n", id)
+		}
 	}
 
 	fmt.Fprintf(&b, "- **%s:** %d\n", idLabel, item.id)
@@ -1655,6 +1660,38 @@ func historyPath(base string) string {
 	default:
 		return "userstory"
 	}
+}
+
+func (s *Server) commentIDOf(ctx context.Context, kind string, itemID int, text string) int {
+	query := url.Values{"type": []string{"comment"}}
+	data, _, err := s.client.GetJSON(ctx, fmt.Sprintf("/history/%s/%d", kind, itemID), query)
+	if err != nil {
+		return 0
+	}
+
+	items, ok := data.([]any)
+	if !ok {
+		return 0
+	}
+
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+
+		if displayValue(m["comment"]) != text {
+			continue
+		}
+
+		if historyHidden(m) {
+			continue
+		}
+
+		return displayInt(m["id"])
+	}
+
+	return 0
 }
 
 func (s *Server) commentAction(ctx context.Context, base string, input ChangeInput, action string) (*mcp.CallToolResult, any, error) {

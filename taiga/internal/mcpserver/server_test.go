@@ -585,6 +585,47 @@ func TestActivityDateRange(t *testing.T) {
 	}
 }
 
+func TestCardAssigneesShowIDs(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Path != "/api/v1/userstories/123" {
+			writeText(t, w, `[]`)
+			return
+		}
+
+		writeText(t, w, `{
+			"id":123,"ref":5,"subject":"Testar","project":7,"version":3,"tags":[],
+			"assigned_to":12,
+			"assigned_to_extra_info":{"id":12,"full_name_display":"Ana Paula"},
+			"assigned_users":[12,15],
+			"assigned_users_extra_info":[
+				{"id":12,"full_name_display":"Ana Paula"},
+				{"id":15,"full_name_display":"Bruno Lima"}
+			]
+		}`)
+	}))
+	defer backend.Close()
+
+	client, err := taiga.NewClient(taiga.Config{BaseURL: backend.URL, Token: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	cardID := 123
+	res, _, err := New(client).get(context.Background(), nil, GetInput{Entity: "card", ID: &cardID})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text := resultText(t, res)
+	for _, want := range []string{"Responsáveis:**", "Ana P (id 12)", "Bruno L (id 15)"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output sem %q:\n%s", want, text)
+		}
+	}
+}
+
 func TestChangeStatusCard(t *testing.T) {
 	t.Setenv("TAIGA_ALLOW_ACT", "true")
 

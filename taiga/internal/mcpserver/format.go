@@ -157,7 +157,7 @@ func formatCardsTable(data any, meta taiga.ResponseMeta) string {
 			displayValue(card["ref"]),
 			redactText(displayValue(card["subject"])),
 			translateStatus(resolveName(card, "status")),
-			redactName(resolveName(card, "assigned_to")),
+			primaryAssignee(card),
 			yesNoFlag(card["is_closed"]),
 			yesNoFlag(card["is_blocked"]),
 			shortDate(card, "modified_date"),
@@ -242,7 +242,7 @@ func formatTasksTable(data any, meta taiga.ResponseMeta) string {
 			displayValue(task["ref"]),
 			redactText(displayValue(task["subject"])),
 			translateStatus(resolveName(task, "status")),
-			redactName(resolveName(task, "assigned_to")),
+			primaryAssignee(task),
 			linkedStory(task),
 			yesNoFlag(task["is_closed"]),
 			shortDate(task, "modified_date"),
@@ -621,9 +621,9 @@ type commentView struct {
 func detailedBadges(obj map[string]any, priorities, severities map[int]string) []string {
 	badges := []string{fmt.Sprintf("**Status:** %s", translateStatus(resolveName(obj, "status")))}
 
-	assigned := redactName(resolveName(obj, "assigned_to"))
+	assigned := assigneeBadge(obj)
 	if assigned != "" {
-		badges = append(badges, fmt.Sprintf("**Responsável:** %s", assigned))
+		badges = append(badges, assigned)
 	}
 
 	project := resolveName(obj, "project")
@@ -642,6 +642,92 @@ func detailedBadges(obj map[string]any, priorities, severities map[int]string) [
 	}
 
 	return badges
+}
+
+func assigneeNames(obj map[string]any) map[int]string {
+	names := map[int]string{}
+
+	raw, ok := obj["assigned_users_extra_info"].([]any)
+	if ok {
+		for _, item := range raw {
+			m, ok := item.(map[string]any)
+			if !ok {
+				continue
+			}
+
+			id := displayInt(m["id"])
+			if id <= 0 {
+				continue
+			}
+
+			name := redactName(firstString(m, "full_name_display", "name", "username"))
+			if name == "" {
+				continue
+			}
+
+			names[id] = name
+		}
+	}
+
+	primary := displayInt(obj["assigned_to"])
+	if primary <= 0 {
+		return names
+	}
+
+	if _, ok := names[primary]; ok {
+		return names
+	}
+
+	name := redactName(resolveName(obj, "assigned_to"))
+	if name != "" {
+		names[primary] = name
+	}
+
+	return names
+}
+
+func assigneeBadge(obj map[string]any) string {
+	ids := assigneeIDs(obj)
+	if len(ids) == 0 {
+		return ""
+	}
+
+	names := assigneeNames(obj)
+
+	parts := make([]string, 0, len(ids))
+	for _, id := range ids {
+		name := names[id]
+		if name == "" {
+			parts = append(parts, fmt.Sprintf("id %d", id))
+			continue
+		}
+		parts = append(parts, fmt.Sprintf("%s (id %d)", name, id))
+	}
+
+	label := "Responsável"
+	if len(ids) > 1 {
+		label = "Responsáveis"
+	}
+
+	return fmt.Sprintf("**%s:** %s", label, strings.Join(parts, ", "))
+}
+
+func primaryAssignee(obj map[string]any) string {
+	primary := displayInt(obj["assigned_to"])
+	name := redactName(resolveName(obj, "assigned_to"))
+
+	if name == "" {
+		if primary <= 0 {
+			return ""
+		}
+		return fmt.Sprintf("id %d", primary)
+	}
+
+	if primary <= 0 {
+		return name
+	}
+
+	return fmt.Sprintf("%s (id %d)", name, primary)
 }
 
 func detailedMeta(obj map[string]any) []string {

@@ -10,7 +10,7 @@ organizado (com redação de PII ativada por padrão) em vez de JSON cru.
 
 | Tool | Descrição |
 |---|---|
-| `taiga_list` | Lista projetos, cards, issues, tasks ou atividade recente (`entity=project|card|issue|task|activity`) com filtros; `count_only` retorna só o total. Em `activity`, use `project_id` (opcional), `my=true`, `card_id`/`issue_id`/`task_id` para histórico de um item e `since`/`until` (RFC3339 ou `AAAA-MM-DD`) para limitar por data de modificação |
+| `taiga_list` | Lista projetos, cards, issues, tasks, membros ou atividade recente (`entity=project|card|issue|task|user|activity`) com filtros; `count_only` retorna só o total. Em `user`, exige `project_id` e devolve o **user id** de cada membro (use `filter_value` para casar nome/username). Em `activity`, use `project_id` (opcional), `my=true`, `card_id`/`issue_id`/`task_id` para histórico de um item e `since`/`until` (RFC3339 ou `AAAA-MM-DD`) para limitar por data de modificação |
 | `taiga_get` | Detalhe de um projeto (`entity=project` + id/slug), de um card/issue/task (`entity=card|issue|task` + id/ref) ou do seu usuário (`entity=info`: id, username, nome, e-mail, papéis e os projetos em que você participa) |
 | `taiga_change` | Altera status, responsáveis e/ou tags de um card, issue ou task, e/ou publica um comentário; com `action=edit_comment`/`delete_comment`/`undelete_comment` + `comment_id` gerencia um comentário existente (`entity` + `item_id` ou `ref`+`project_id`; `status_id`, `assigned_to`/`assigned_users`, `add_tags`, `remove_tags`, `comment`). Só é registrada quando `TAIGA_ALLOW_ACT` está ligado |
 | `taiga_search` | Busca em escopos selecionáveis por `scope` (padrão `cards,issues,tasks,projects`): cards/issues/tasks por assunto/ref, projetos por nome/slug/descrição, `wiki` (exige `project_id`, via `/search`) e `comments` (exige `card_id`/`issue_id`/`task_id`) |
@@ -88,6 +88,29 @@ editar logo em seguida sem consulta extra. Esse é o `comment_id` usado por
 ```
 
 Editar passa pelo mesmo filtro de conteúdo de um comentário novo.
+
+## Membros do projeto
+
+Para atribuir alguém (`assigned_to`/`assigned_users`) você precisa do **user id**.
+`taiga_list` com `entity=user` traz isso:
+
+```json
+{"entity":"user","project_id":174}
+{"entity":"user","project_id":174,"filter_value":"bruno"}
+```
+
+Saída:
+
+```
+| ID | Nome | Username | Papel | Admin? |
+|----|------|----------|-------|--------|
+| 12 | Ana P | ana | Developer | não |
+| 15 | Bruno L | bruno | Product Owner | **sim** |
+```
+
+O `ID` é o `user` do membership (não o id do membership), que é o valor aceito
+por `assigned_to` e `assigned_users`. O `filter_value` casa nome, username,
+e-mail e papel, sem diferenciar maiúsculas.
 
 ## Política de escrita
 

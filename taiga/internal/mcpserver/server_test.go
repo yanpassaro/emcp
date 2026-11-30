@@ -626,6 +626,81 @@ func TestCardAssigneesShowIDs(t *testing.T) {
 	}
 }
 
+func TestListMembers(t *testing.T) {
+	gotProject := ""
+
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+
+		if r.URL.Path != "/api/v1/memberships" {
+			t.Errorf("caminho inesperado: %s", r.URL.Path)
+			return
+		}
+
+		gotProject = r.URL.Query().Get("project")
+		writeText(t, w, `[
+			{"id":1,"user":12,"project":7,"is_admin":false,"full_name":"Ana Paula","username":"ana","role_name":"Developer"},
+			{"id":2,"user":15,"project":7,"is_admin":true,"full_name":"Bruno Lima","username":"bruno","role_name":"Product Owner"}
+		]`)
+	}))
+	defer backend.Close()
+
+	client, err := taiga.NewClient(taiga.Config{BaseURL: backend.URL, Token: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(client)
+	res, _, err := s.listItems(context.Background(), nil, ListItemsInput{Entity: "user", ProjectID: 7})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	if gotProject != "7" {
+		t.Errorf("project = %q", gotProject)
+	}
+
+	text := resultText(t, res)
+	for _, want := range []string{"| 12 | Ana P | ana |", "Developer", "| 15 | Bruno L | bruno |", "**sim**"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("output sem %q:\n%s", want, text)
+		}
+	}
+}
+
+func TestListMembersFiltersByName(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		writeText(t, w, `[
+			{"id":1,"user":12,"project":7,"full_name":"Ana Paula","username":"ana"},
+			{"id":2,"user":15,"project":7,"full_name":"Bruno Lima","username":"bruno"}
+		]`)
+	}))
+	defer backend.Close()
+
+	client, err := taiga.NewClient(taiga.Config{BaseURL: backend.URL, Token: "token"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	s := New(client)
+	res, _, err := s.listItems(context.Background(), nil, ListItemsInput{
+		Entity: "user", ProjectID: 7, FilterValue: "bruno",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	text := resultText(t, res)
+	if !strings.Contains(text, "Bruno L") {
+		t.Errorf("output sem o membro filtrado:\n%s", text)
+	}
+
+	if strings.Contains(text, "Ana P") {
+		t.Errorf("output exibiu membro fora do filtro:\n%s", text)
+	}
+}
+
 func TestChangeStatusCard(t *testing.T) {
 	t.Setenv("TAIGA_ALLOW_ACT", "true")
 

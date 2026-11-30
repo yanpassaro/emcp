@@ -326,6 +326,89 @@ func fileTypeFromName(name string) string {
 	}
 }
 
+func formatMembersTable(data any, meta taiga.ResponseMeta) string {
+	items, ok := data.([]any)
+	if !ok {
+		return singleValue(data)
+	}
+
+	if len(items) == 0 {
+		return "Nenhum membro encontrado."
+	}
+
+	b := strings.Builder{}
+	b.WriteString("| ID | Nome | Username | Papel | Admin? |\n")
+	b.WriteString("|----|------|----------|-------|--------|\n")
+
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s |\n",
+			intOrDash(memberID(m)),
+			redactName(memberName(m)),
+			textOrDash(memberUsername(m)),
+			textOrDash(redactText(memberRole(m))),
+			yesNoFlag(m["is_admin"]),
+		)
+	}
+
+	appendPagination(&b, meta)
+	return b.String()
+}
+
+func memberID(m map[string]any) int {
+	id := displayInt(m["user"])
+	if id > 0 {
+		return id
+	}
+	return displayInt(m["id"])
+}
+
+func memberName(m map[string]any) string {
+	name := firstString(m, "full_name", "full_name_display")
+	if name != "" {
+		return name
+	}
+
+	extra, ok := m["user_extra_info"].(map[string]any)
+	if !ok {
+		return ""
+	}
+
+	return firstString(extra, "full_name_display", "full_name", "name", "username")
+}
+
+func memberUsername(m map[string]any) string {
+	username := firstString(m, "username")
+	if username != "" {
+		return username
+	}
+
+	extra, ok := m["user_extra_info"].(map[string]any)
+	if !ok {
+		return ""
+	}
+
+	return firstString(extra, "username")
+}
+
+func memberRole(m map[string]any) string {
+	name := firstString(m, "role_name")
+	if name != "" {
+		return name
+	}
+
+	role, ok := m["role"].(map[string]any)
+	if !ok {
+		return ""
+	}
+
+	return firstString(role, "name")
+}
+
 func activityKind(it activityItem) string {
 	if it.kind == "issue" {
 		return "Issue"

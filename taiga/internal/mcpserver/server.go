@@ -111,7 +111,7 @@ func envEnabled(name string) bool {
 func (s *Server) Register(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "taiga_list",
-		Description: "List projects, cards (user stories), issues, tasks or recent activity. Set 'entity' (project|card|issue|task|activity). For project: filters member/page/page_size. For card/issue/task: require 'project_id' and use only the filters valid for that entity. For activity: project_id optional (0 = all), use my=true for your own, card_id/issue_id/task_id to see one item's history, and since/until (RFC3339 or YYYY-MM-DD) to bound by modification date. Set 'count_only' to get just the total count.",
+		Description: "List projects, cards (user stories), issues, tasks, project members or recent activity. Set 'entity' (project|card|issue|task|user|activity). For project: filters member/page/page_size. For card/issue/task: require 'project_id' and use only the filters valid for that entity. For user: requires 'project_id' and returns each member's user id (use filter_value to match a name/username). For activity: project_id optional (0 = all), use my=true for your own, card_id/issue_id/task_id to see one item's history, and since/until (RFC3339 or YYYY-MM-DD) to bound by modification date. Set 'count_only' to get just the total count.",
 	}, s.listItems)
 	mcp.AddTool(server, &mcp.Tool{
 		Name:        "taiga_get",
@@ -736,9 +736,9 @@ type GetInput struct {
 }
 
 type ListItemsInput struct {
-	Entity       string `json:"entity" jsonschema:"Object type: project, card, issue, task or activity"`
+	Entity       string `json:"entity" jsonschema:"Object type: project, card, issue, task, user or activity"`
 	Member       *int   `json:"member,omitempty" jsonschema:"Member ID; omit to list all visible projects (projects only)"`
-	ProjectID    int    `json:"project_id" jsonschema:"Project ID (required for card/issue/task; ignored for project; optional for activity = all)"`
+	ProjectID    int    `json:"project_id" jsonschema:"Project ID (required for card/issue/task/user; ignored for project; optional for activity = all)"`
 	My           *bool  `json:"my,omitempty" jsonschema:"Only your own activity (activity only)"`
 	Limit        *int   `json:"limit,omitempty" jsonschema:"Max items, default 20, max 100 (activity only)"`
 	CardID       *int   `json:"card_id,omitempty" jsonschema:"Card ID; show only its activity (activity only)"`
@@ -990,6 +990,10 @@ func (s *Server) listItems(ctx context.Context, _ *mcp.CallToolRequest, input Li
 		})
 	}
 
+	if isMemberEntity(entity) {
+		return s.listMembers(ctx, input)
+	}
+
 	endpoint, columns, isCard, isIssue, isProject, err := listEntityConfig(entity)
 	if err != nil {
 		return nil, nil, err
@@ -1054,6 +1058,92 @@ func isActivityEntity(entity string) bool {
 		return true
 	}
 	return entity == "activities"
+}
+
+func isMemberEntity(entity string) bool {
+	switch entity {
+	case "user", "users", "member", "members":
+		return true
+	default:
+		return false
+	}
+}
+
+func (s *Server) listMembers(ctx context.Context, input ListItemsInput) (*mcp.CallToolResult, any, error) {
+	if err := positive("project_id", input.ProjectID); err != nil {
+		return nil, nil, err
+	}
+
+	query, paginated, err := listQuery(input.Page, input.PageSize, false)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	query.Set("project", strconv.Itoa(input.ProjectID))
+
+	if input.CountOnly != nil {
+		if *input.CountOnly {
+			count, err := s.countItems(ctx, "/memberships", query)
+			if err != nil {
+				return nil, nil, err
+			}
+			return textResult(fmt.Sprintf("📊 **Total de membros: %s**\n", formatInt(count)))
+		}
+	}
+
+	data, meta, err := s.client.ListJSON(ctx, "/memberships", query, paginated)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return textResult(formatMembersTable(filterMembers(data, input.FilterValue), meta))
+}
+
+func filterMembers(data any, value string) any {
+	term := strings.ToLower(strings.TrimSpace(value))
+	if term == "" {
+		return data
+	}
+
+	items, ok := data.([]any)
+	if !ok {
+		return data
+	}
+
+	out := make([]any, 0, len(items))
+	for _, item := range items {
+		m, ok := item.(map[string]any)
+		if !ok {
+			continue
+		}
+
+		if matchesMemberQuery(m, term) {
+			out = append(out, m)
+		}
+	}
+
+	return out
+}
+
+func matchesMemberQuery(m map[string]any, term string) bool {
+	for _, key := range []string{"full_name", "full_name_display", "username", "email", "role_name"} {
+		if strings.Contains(strings.ToLower(displayValue(m[key])), term) {
+			return true
+		}
+	}
+
+	extra, ok := m["user_extra_info"].(map[string]any)
+	if !ok {
+		return false
+	}
+
+	for _, key := range []string{"full_name_display", "name", "username"} {
+		if strings.Contains(strings.ToLower(nestedString(extra, key)), term) {
+			return true
+		}
+	}
+
+	return false
 }
 
 func filterRequested(columnKey, value string) bool {

@@ -1,14 +1,15 @@
 # Servidores MCP
 
 Servidores Model Context Protocol (MCP) escritos em Go para ferramentas
-internas: gestão de projetos (Taiga), registro de horas (Kimai) e hospedagem de
-código (GitLab).
+internas: gestão de projetos (Taiga), registro de horas (Kimai), hospedagem de
+código (GitLab) e nuvem (Oracle Cloud Infrastructure).
 
 | Servidor | Módulo | Binário | Finalidade |
 |---|---|---|---|
 | [taiga](./taiga/README.md) | `ntdsk.com/taiga` | `taiga-mcp` | Lê/altera user stories, issues, tasks, tags e anexos do Taiga |
 | [kimai](./kimai/README.md) | `ntdsk.com/kimai` | `kimai-mcp` | Registra horas no Kimai, lista projetos/atividades, visão de horário |
 | [gitlab](./gitlab/README.md) | `ntdsk.com/gitlab` | `gitlab-mcp` | GitLab somente leitura: busca, issues, MRs, pipelines, arquivos |
+| [oracle](./oracle/README.md) | `ntdsk.com/oracle` | `oracle-mcp` | OCI compute e rede: instâncias, VCNs, subnets, security lists, NSGs, rotas e gateways |
 
 ## Layout
 
@@ -42,7 +43,8 @@ task clean        # remove a pasta dist/
 ```
 
 Os binários ficam em `dist/`:
-`dist/taiga-mcp.exe`, `dist/kimai-mcp.exe`, `dist/gitlab-mcp.exe`.
+`dist/taiga-mcp.exe`, `dist/kimai-mcp.exe`, `dist/gitlab-mcp.exe`,
+`dist/oracle-mcp.exe`.
 
 O build usa `windows/amd64` com `CGO_ENABLED=0` por padrão. Para gerar para
 outra plataforma, sobrescreva as variáveis, ex.: `task build GOOS=linux GOARCH=arm64`.
@@ -88,6 +90,10 @@ ou na pasta pessoal, ou em um arquivo de configuração do `.zed`):
     "gitlab": {
       "command": "C:\\tools\\mcp\\dist\\gitlab-mcp.exe",
       "env": { "GITLAB_URL": "https://gitlab.exemplo.com", "GITLAB_TOKEN": "seu-token" }
+    },
+    "oracle": {
+      "command": "C:\\tools\\mcp\\dist\\oracle-mcp.exe",
+      "env": { "OCI_CONFIG_FILE": "C:\\Users\\voce\\.oci\\config", "OCI_PROFILE": "DEFAULT", "OCI_COMPARTMENT_ID": "ocid1.compartment.oc1..xxx" }
     }
   }
 }

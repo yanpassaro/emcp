@@ -25,11 +25,12 @@ jobs:
             taiga/go.sum
             kimai/go.sum
             gitlab/go.sum
+            oracle/go.sum
 
       - name: Build binaries
         run: |
           mkdir -p dist
-          for s in taiga kimai gitlab; do
+          for s in taiga kimai gitlab oracle; do
             (
               cd "$s"
               GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o ../dist/${s}-mcp.exe ./cmd/${s}-mcp

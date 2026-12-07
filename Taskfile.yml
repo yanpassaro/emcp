@@ -25,6 +25,7 @@ tasks:
       - task: build:taiga
       - task: build:kimai
       - task: build:gitlab
+      - task: build:oracle
 
   build:taiga:
     desc: Build taiga-mcp.exe
@@ -44,6 +45,12 @@ tasks:
     cmds:
       - go build -o ../{{.DIST}}/gitlab-mcp.exe ./cmd/gitlab-mcp
 
+  build:oracle:
+    desc: Build oracle-mcp.exe
+    dir: oracle
+    cmds:
+      - go build -o ../{{.DIST}}/oracle-mcp.exe ./cmd/oracle-mcp
+
   prep:
     desc: Create the dist/ directory
     internal: true
@@ -59,6 +66,7 @@ tasks:
       - task: format:taiga
       - task: format:kimai
       - task: format:gitlab
+      - task: format:oracle
 
   format:taiga:
     desc: gofmt + tidy + vet in taiga
@@ -79,6 +87,14 @@ tasks:
   format:gitlab:
     desc: gofmt + tidy + vet in gitlab
     dir: gitlab
+    cmds:
+      - gofmt -w .
+      - go mod tidy
+      - go vet ./...
+
+  format:oracle:
+    desc: gofmt + tidy + vet in oracle
+    dir: oracle
     cmds:
       - gofmt -w .
       - go mod tidy

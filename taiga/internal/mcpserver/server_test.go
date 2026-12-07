@@ -526,7 +526,7 @@ func TestDeleteComment(t *testing.T) {
 	}
 
 	cardID := 123
-	commentID := 77
+	commentID := "77"
 	res, _, err := New(client).change(context.Background(), nil, ChangeInput{
 		Entity: "card", ItemID: &cardID, Action: "delete_comment", CommentID: &commentID,
 	})

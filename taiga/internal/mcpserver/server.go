@@ -391,7 +391,7 @@ func historyViews(entries []any) []historyEntryView {
 		}
 
 		views = append(views, historyEntryView{
-			id:     displayInt(m["id"]),
+			id:     displayValue(m["id"]),
 			author: author,
 			date:   displayValue(m["created_at"]),
 			action: historyAction(m),
@@ -765,7 +765,7 @@ type ListItemsInput struct {
 type ChangeInput struct {
 	Entity        string   `json:"entity" jsonschema:"Object type: card, issue or task"`
 	Action        string   `json:"action,omitempty" jsonschema:"Action: 'change' (default), 'edit_comment', 'delete_comment' or 'undelete_comment'"`
-	CommentID     *int     `json:"comment_id,omitempty" jsonschema:"History entry id of the comment (required for comment actions; see taiga_get)"`
+	CommentID     *string  `json:"comment_id,omitempty" jsonschema:"History entry id (UUID) of the comment (required for comment actions; see taiga_get or taiga_search scope=comments)"`
 	ItemID        *int     `json:"item_id,omitempty" jsonschema:"Item ID"`
 	Ref           *int     `json:"ref,omitempty" jsonschema:"Item ref number"`
 	ProjectID     *int     `json:"project_id,omitempty" jsonschema:"Project ID (required when using ref)"`
@@ -1715,8 +1715,8 @@ func (s *Server) applyChange(ctx context.Context, kind, base string, input Chang
 		b.WriteString(comment)
 		b.WriteString("\n")
 
-		if id := s.commentIDOf(ctx, historyPath(base), item.id, comment); id > 0 {
-			fmt.Fprintf(&b, "\n_(comment_id %d — use com action=edit_comment/delete_comment)_\n", id)
+		if id := s.commentIDOf(ctx, historyPath(base), item.id, comment); id != "" {
+			fmt.Fprintf(&b, "\n_(comment_id %s — use com action=edit_comment/delete_comment)_\n", id)
 		}
 	}
 
@@ -1752,16 +1752,16 @@ func historyPath(base string) string {
 	}
 }
 
-func (s *Server) commentIDOf(ctx context.Context, kind string, itemID int, text string) int {
+func (s *Server) commentIDOf(ctx context.Context, kind string, itemID int, text string) string {
 	query := url.Values{"type": []string{"comment"}}
 	data, _, err := s.client.GetJSON(ctx, fmt.Sprintf("/history/%s/%d", kind, itemID), query)
 	if err != nil {
-		return 0
+		return ""
 	}
 
 	items, ok := data.([]any)
 	if !ok {
-		return 0
+		return ""
 	}
 
 	for _, item := range items {
@@ -1778,10 +1778,10 @@ func (s *Server) commentIDOf(ctx context.Context, kind string, itemID int, text 
 			continue
 		}
 
-		return displayInt(m["id"])
+		return displayValue(m["id"])
 	}
 
-	return 0
+	return ""
 }
 
 func (s *Server) commentAction(ctx context.Context, base string, input ChangeInput, action string) (*mcp.CallToolResult, any, error) {
@@ -1793,8 +1793,9 @@ func (s *Server) commentAction(ctx context.Context, base string, input ChangeInp
 		return nil, nil, errors.New("comment_id é obrigatório para ações de comentário")
 	}
 
-	if err := positive("comment_id", *input.CommentID); err != nil {
-		return nil, nil, err
+	commentID := strings.TrimSpace(*input.CommentID)
+	if commentID == "" {
+		return nil, nil, errors.New("comment_id é obrigatório para ações de comentário")
 	}
 
 	item, err := s.fetchItem(ctx, base, input.ItemID, input.Ref, input.ProjectID)
@@ -1814,7 +1815,7 @@ func (s *Server) commentAction(ctx context.Context, base string, input ChangeInp
 		body = map[string]any{"comment": comment}
 	}
 
-	query := url.Values{"id": []string{strconv.Itoa(*input.CommentID)}}
+	query := url.Values{"id": []string{commentID}}
 	endpoint := fmt.Sprintf("/history/%s/%d/%s", historyPath(base), item.id, action)
 	if _, _, err := s.client.PostJSON(ctx, endpoint, query, body); err != nil {
 		return nil, nil, err
@@ -1826,12 +1827,12 @@ func (s *Server) commentAction(ctx context.Context, base string, input ChangeInp
 	}
 
 	label := map[string]string{
-		"edit_comment":     "✏️ Comentário %d editado em %s #%d",
-		"delete_comment":   "🗑️ Comentário %d apagado em %s #%d",
-		"undelete_comment": "↩️ Comentário %d restaurado em %s #%d",
+		"edit_comment":     "✏️ Comentário %s editado em %s #%d",
+		"delete_comment":   "🗑️ Comentário %s apagado em %s #%d",
+		"undelete_comment": "↩️ Comentário %s restaurado em %s #%d",
 	}
 
-	return textResult(fmt.Sprintf(label[action], *input.CommentID, historyPath(base), ref))
+	return textResult(fmt.Sprintf(label[action], commentID, historyPath(base), ref))
 }
 
 func itemBase(entity string) (base, kind, idLabel string, err error) {
@@ -1899,7 +1900,7 @@ func textOrDash(value string) string {
 
 type searchRow struct {
 	kind     string
-	id       int
+	id       string
 	ref      int
 	subject  string
 	status   string
@@ -1977,7 +1978,7 @@ func (s *Server) searchBuckets(ctx context.Context, query url.Values, q string, 
 
 			rows = append(rows, searchRow{
 				kind:     bucket.kind,
-				id:       displayInt(m["id"]),
+				id:       displayValue(m["id"]),
 				ref:      displayInt(m["ref"]),
 				subject:  redactText(displayValue(m["subject"])),
 				status:   translateStatus(resolveName(m, "status")),
@@ -2002,7 +2003,7 @@ func formatSearchResult(rows []searchRow, rawQuery string, limit int) (*mcp.Call
 
 	for _, r := range rows {
 		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | %s | %s |\n",
-			r.kind, intOrDash(r.id), intOrDash(r.ref), r.subject, textOrDash(r.status), textOrDash(r.assigned), textOrDash(r.project))
+			r.kind, textOrDash(r.id), intOrDash(r.ref), r.subject, textOrDash(r.status), textOrDash(r.assigned), textOrDash(r.project))
 	}
 
 	if len(rows) == limit {
@@ -2041,7 +2042,7 @@ func (s *Server) searchProjects(ctx context.Context, q string, limit int) []sear
 
 		rows = append(rows, searchRow{
 			kind:    "Projeto",
-			id:      displayInt(m["id"]),
+			id:      displayValue(m["id"]),
 			subject: redactText(displayValue(m["name"])),
 			project: stringOrEmpty(m["slug"]),
 		})
@@ -2097,7 +2098,7 @@ func (s *Server) searchWiki(ctx context.Context, projectID int, text string, lim
 
 		rows = append(rows, searchRow{
 			kind:    "Wiki",
-			id:      displayInt(m["id"]),
+			id:      displayValue(m["id"]),
 			subject: redactText(firstString(m, "slug", "title", "name")),
 		})
 	}
@@ -2164,7 +2165,7 @@ func (s *Server) searchComments(ctx context.Context, input SearchInput, q string
 
 		rows = append(rows, searchRow{
 			kind:     "Comentário",
-			id:       displayInt(m["id"]),
+			id:       displayValue(m["id"]),
 			subject:  redactText(snippet(text, SNIPPET_CHARS)),
 			assigned: redactName(resolveCommentAuthor(m)),
 		})
@@ -2595,7 +2596,7 @@ func (s *Server) loadComments(ctx context.Context, kind string, id int) []commen
 		}
 
 		out = append(out, commentView{
-			id:     displayInt(m["id"]),
+			id:     displayValue(m["id"]),
 			author: resolveCommentAuthor(m),
 			date:   displayValue(m["created_at"]),
 			text:   text,

@@ -75,16 +75,17 @@ entrada no histórico com `delete_comment_date` preenchido, e o servidor ignora
 essas entradas — assim como as marcadas com `is_hidden`. Na lista de atividade, o
 item vira `🗑️ Fulano apagou um comentário`.
 
-Cada comentário listado traz o `id` (entrada do histórico) — tanto no
-`taiga_get` (no cabeçalho do comentário) quanto na coluna `id` da lista de
-atividade. Ao publicar um comentário, a resposta devolve
-`_(comment_id N — use com action=edit_comment/delete_comment)_`, então dá para
-editar logo em seguida sem consulta extra. Esse é o `comment_id` usado por
-`taiga_change`:
+Cada comentário listado traz o `id` (UUID da entrada do histórico) — no
+`taiga_get` (no cabeçalho do comentário), na coluna `id` da busca
+(`taiga_search` com `scope=comments`) e na coluna `id` da lista de atividade. Ao
+publicar um comentário, a resposta devolve
+`_(comment_id <uuid> — use com action=edit_comment/delete_comment)_`, então dá
+para editar logo em seguida sem consulta extra. Esse `comment_id` é uma string
+(o Taiga usa UUID, não número) e é o valor usado por `taiga_change`:
 
 ```json
-{"entity":"card","item_id":8542,"action":"delete_comment","comment_id":77}
-{"entity":"card","item_id":8542,"action":"edit_comment","comment_id":77,"comment":"texto novo"}
+{"entity":"card","item_id":8542,"action":"delete_comment","comment_id":"6f1c2a9e-3b7d-11ee-8a1f-0242ac120002"}
+{"entity":"card","item_id":8542,"action":"edit_comment","comment_id":"6f1c2a9e-3b7d-11ee-8a1f-0242ac120002","comment":"texto novo"}
 ```
 
 Editar passa pelo mesmo filtro de conteúdo de um comentário novo.

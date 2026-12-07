@@ -446,7 +446,7 @@ func formatActivityTable(items []activityItem) string {
 }
 
 type historyEntryView struct {
-	id     int
+	id     string
 	author string
 	date   string
 	action string
@@ -481,7 +481,7 @@ func formatHistoryTable(kind string, ref int, subject, status string, entries []
 		if action == "" {
 			action = "📝 Modificado"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", date, e.author, action, intOrDash(e.id))
+		fmt.Fprintf(&b, "| %s | %s | %s | %s |\n", date, e.author, action, textOrDash(e.id))
 	}
 
 	return strings.TrimSpace(b.String())
@@ -695,7 +695,7 @@ func formatObject(data any) string {
 }
 
 type commentView struct {
-	id     int
+	id     string
 	author string
 	date   string
 	text   string
@@ -882,8 +882,8 @@ func commentHeader(c commentView) string {
 	if c.date != "" {
 		parts = append(parts, c.date)
 	}
-	if c.id != 0 {
-		parts = append(parts, fmt.Sprintf("id %d", c.id))
+	if c.id != "" {
+		parts = append(parts, fmt.Sprintf("id %s", c.id))
 	}
 
 	return strings.Join(parts, " · ")

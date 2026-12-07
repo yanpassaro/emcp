@@ -15,6 +15,7 @@ const (
 	RESOURCES      = "instances, images, shapes, vcns, subnets, security_lists, nsgs, route_tables, internet_gateways, nat_gateways, service_gateways"
 	READ_RESOURCES = "instances, vcns, subnets, security_lists, nsgs, route_tables, internet_gateways, nat_gateways, service_gateways"
 	OPERATIONS     = "start, stop, softstop, reset, softreset"
+	ACT_ACTIONS    = "network_create, vcn_update, vcn_delete, subnet_update, subnet_delete, security_list_update, route_table_update, nsg_rule_add, nsg_rule_remove, gateway_update, gateway_delete, dhcp_update, start, stop, softstop, reset, softreset"
 )
 
 type Server struct {
@@ -28,6 +29,11 @@ func New(client *oci.Client) *Server {
 
 func (s *Server) Register(server *mcp.Server) {
 	mcp.AddTool(server, &mcp.Tool{
+		Name:        "oci_doc",
+		Description: "Documentation for this OCI server: every tool, action and data field, with examples. Call it first to learn what is available. Read-only and needs no credentials.",
+	}, s.doc)
+
+	mcp.AddTool(server, &mcp.Tool{
 		Name:        "oci_search",
 		Description: fmt.Sprintf("List OCI compute and network resources. Actions: %s. Filters go in 'data'. Read-only.", RESOURCES),
 	}, s.search)
@@ -40,7 +46,7 @@ func (s *Server) Register(server *mcp.Server) {
 	if actAllowed() {
 		mcp.AddTool(server, &mcp.Tool{
 			Name:        "oci_act",
-			Description: fmt.Sprintf("Power actions on an OCI instance. Actions: %s. Requires 'confirm' in 'data'.", OPERATIONS),
+			Description: fmt.Sprintf("Power actions on an instance, or create a full VCN network (vcn, internet gateway, route table, security list, subnet). Actions: %s. Requires 'confirm' in 'data'.", ACT_ACTIONS),
 		}, s.act)
 	}
 }

@@ -9,9 +9,22 @@ groups, route tables e gateways. A saída é composta por tabelas Markdown.
 
 | Tool | Descrição |
 |---|---|
+| `oci_doc` | Documentação de todas as tools, actions e campos (em inglês) |
 | `oci_search` | Lista recursos com filtros. Somente leitura |
 | `oci_read` | Detalhe de um recurso por OCID, com regras, rotas e VNICs. Somente leitura |
-| `oci_act` | Ações de energia em instância. Só é registrado com `OCI_ALLOW_ACT` |
+| `oci_act` | Ações de energia em instância e mudanças de rede. Só é registrado com `OCI_ALLOW_ACT` |
+
+### `oci_doc`
+
+Devolve a documentação completa, sem precisar de credenciais. `data.topic`
+opcional filtra a seção: `search`, `read`, `act`, `examples` ou `errors`.
+
+```json
+{ "topic": "act" }
+```
+
+O texto é em inglês de propósito — é o que o agente lê para decidir qual action
+usar, e o vocabulário da API já é inglês.
 
 ### `oci_search`
 
@@ -61,15 +74,75 @@ privado, IP público, subnet, NSGs e MAC.
 
 ### `oci_act`
 
-Só é registrado quando `OCI_ALLOW_ACT` está ligado.
+Só é registrado quando `OCI_ALLOW_ACT` está ligado. Toda ação exige
+`data.confirm = true`.
+
+Energia de instância:
 
 ```json
 { "action": "start",
   "data": { "instance_id": "ocid1.instance.oc1..xxx", "confirm": true } }
 ```
 
-`action` = `start`, `stop`, `softstop`, `reset`, `softreset`. Exige
-`data.confirm = true`.
+`action` = `start`, `stop`, `softstop`, `reset`, `softreset`.
+
+Rede completa, em uma chamada:
+
+```json
+{ "action": "network_create",
+  "data": { "name": "lab", "cidr": "10.10.0.0/16",
+            "subnet_cidr": "10.10.1.0/24", "public": true,
+            "ports": [22, 443], "confirm": true } }
+```
+
+`network_create` executa, nesta ordem: VCN → internet gateway → route table
+com `0.0.0.0/0` → security list (ingress TCP nas `ports`, egress liberado) →
+subnet. Com `public: false`, pula o gateway e a rota, usa o security list com
+origem restrita ao CIDR da VCN e marca a subnet com
+`prohibit_public_ip_on_vnic`.
+
+Campos de `data`: `name`, `cidr`, `subnet_cidr` (obrigatórios), `public`
+(padrão `true`), `ports` (padrão `[22]`), `dns_label` (opcional) e
+`compartment_id`.
+
+Se um passo falhar, o erro indica a etapa e lista o que já foi criado — o OCI
+não desfaz automaticamente, e a exclusão precisa ser na ordem inversa.
+
+### Edição e exclusão de rede
+
+Todas exigem `data.id` (OCID) e `confirm = true`. Os `*_delete` exigem também
+`data.name`, que precisa bater com o display name real do recurso.
+
+| `action` | `data` |
+|---|---|
+| `vcn_update` | `name` |
+| `vcn_delete` | `id`, `name` |
+| `subnet_update` | `name`, `route_table_id`, `dhcp_options_id`, `security_list_ids` |
+| `subnet_delete` | `id`, `name` |
+| `security_list_update` | `name`, `rules`, `replace` |
+| `route_table_update` | `name`, `destination`, `target`, `description`, `replace` |
+| `nsg_rule_add` | `rules`, `direction` (`ingress` padrão) |
+| `nsg_rule_remove` | `rule_ids` |
+| `gateway_update` | `name`, `enabled` (só internet gateway) |
+| `gateway_delete` | `id`, `name` |
+| `dhcp_update` | `name` |
+
+`gateway_update` e `gateway_delete` descobrem o tipo pelo prefixo do OCID
+(`internetgateway`, `natgateway`, `servicegateway`).
+
+Cada item de `rules`:
+
+```json
+{ "protocol": "tcp", "source": "0.0.0.0/0", "port": 22, "description": "ssh" }
+```
+
+Sem `destination`, a regra é ingress; com `destination`, é egress.
+
+`security_list_update` e `route_table_update` fazem **read-modify-write**: leem
+as regras atuais e acrescentam as novas. Como `UpdateSecurityList` e
+`UpdateRouteTable` substituem a coleção inteira, `replace: true` limpa antes de
+aplicar. Já `nsg_rule_add` e `nsg_rule_remove` usam as operações granulares do
+NSG, que são atômicas.
 
 ## Build
 
